@@ -22,30 +22,23 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
         data = r.json().get("data", [])
         for item in data:
             adv = item["adv"]
+            nick = item.get("advertiser", {}).get("nickName", "?")
 
-            # --- FILTRE VERT / ROUGE UNIQUEMENT, PAS DE GRIS "Limité" ---
-            # 1. Si Binance dit que ce n'est pas tradable, on saute
+            # --- ON EXCLUT DIRECT LES LIMITÉ, COMME TU AS DIT ---
+            # Si il demande du BTC -> on exclut direct
+            if float(adv.get("buyerBtcPositionLimit", 0) or 0) > 0:
+                continue
+            # Si il demande un KYC plus que toi -> on exclut direct
+            if int(float(adv.get("buyerKycLimit", 0) or 0)) > 1:
+                continue
+            # Si il demande un compte de plus de 30 jours -> on exclut direct
+            if int(float(adv.get("buyerRegDaysLimit", 0) or 0)) > 30:
+                continue
+            # Si Binance dit pas tradable -> bouton gris -> on exclut direct
             if adv.get("isTradable") == False:
                 continue
-            # 2. Si le vendeur demande du BTC en position, on saute -> c'était le cas de Gin_ng qui demandait 1 BTC
-            try:
-                btc_limit = float(adv.get("buyerBtcPositionLimit", 0) or 0)
-            except:
-                btc_limit = 0
-            if btc_limit > 0:
-                continue
-            # 3. Si il demande un KYC trop haut ou trop de jours d'ancienneté, on saute aussi
-            try:
-                kyc_limit = int(adv.get("buyerKycLimit", 0) or 0)
-            except:
-                kyc_limit = 0
-            if kyc_limit > 1:  # 1 = vérification de base, au-dessus c'est trop
-                continue
-            try:
-                reg_days = int(adv.get("buyerRegDaysLimit", 0) or 0)
-            except:
-                reg_days = 0
-            if reg_days > 30:  # Si il demande un compte de plus de 30 jours, on saute
+            # Si c'est Gin_ng -> on exclut direct
+            if nick.lower().strip() == "gin_ng":
                 continue
 
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
@@ -61,7 +54,6 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
             max_lim = float(adv.get("maxSingleTransAmount", 0))
             if not (min_lim <= montant_a_verifier <= max_lim):
                 continue
-            nick = item.get("advertiser", {}).get("nickName", "?")
             return float(adv["price"]), nick, min_lim, max_lim
     return None, None, None, None
 
@@ -73,8 +65,6 @@ def main():
     deja = set()
     for CAPITAL_AED in MONTANTS:
         MIN_GAIN = 5.0 if CAPITAL_AED <= 300 else 10.0
-
-        # ===== SENS 1 : DUBAI -> DOUALA =====
         buy_aed, seller1, min1, max1 = get_price("AED", "BUY", "aani", CAPITAL_AED)
         if buy_aed:
             usdt = (CAPITAL_AED - FRAIS_AANI) / buy_aed
@@ -86,14 +76,11 @@ def main():
             if sell_xaf:
                 xaf_recu = usdt * sell_xaf
                 gain = (xaf_recu / CROSS_XAF_PER_AED) - CAPITAL_AED
-                print(f"[{CAPITAL_AED:.0f}] DUBAI->DOUALA Gain: {gain:.2f} FLOT={is_flot}")
                 key = f"1-{seller1}"
                 if gain >= MIN_GAIN and key not in deja:
                     flot_txt = "✅ FLOT MTN" if is_flot else "📱 MoMo normal"
                     send(f"🌉 <b>PONT DUBAI -&gt; DOUALA - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_aed} AED</b> chez {seller1}\n💳 Aani | Limit: {min1:.0f}-{max1:.0f}\n\n💰 Revends a <b>{sell_xaf} XAF</b> chez {buyer1}\n{flot_txt} | Limit: {min2:.0f}-{max2:.0f}\n\nAvec {CAPITAL_AED:.0f} AED - 2 AED frais -> {xaf_recu:,.0f} XAF\n✅ Gain net : <b>+{gain:.2f} AED</b>")
                     deja.add(key)
-
-        # ===== SENS 2 : DOUALA -> DUBAI =====
         CAPITAL_XAF = CAPITAL_AED * CROSS_XAF_PER_AED
         buy_xaf, seller2, min3, max3 = get_price("XAF", "BUY", "momo", CAPITAL_XAF)
         if buy_xaf:
@@ -102,7 +89,6 @@ def main():
             if sell_aed:
                 aed_recu = usdt2 * sell_aed
                 gain2 = aed_recu - CAPITAL_AED - FRAIS_AANI
-                print(f"[{CAPITAL_AED:.0f}] DOUALA->DUBAI Gain: {gain2:.2f}")
                 key2 = f"2-{seller2}"
                 if gain2 >= MIN_GAIN and key2 not in deja:
                     send(f"🌉 <b>PONT DOUALA -&gt; DUBAI - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_xaf} XAF</b> chez {seller2}\n📱 MoMo | Limit: {min3:.0f}-{max3:.0f} XAF\n\n💰 Revends a <b>{sell_aed} AED</b> chez {buyer2}\n💳 Aani | Limit: {min4:.0f}-{max4:.0f} AED\n\nAvec {CAPITAL_XAF:,.0f} XAF -> {aed_recu:.2f} AED\n✅ Gain net : <b>+{gain2:.2f} AED</b>")

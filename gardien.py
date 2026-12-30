@@ -2,10 +2,23 @@ import requests, os, json
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID")
+CROSS_XAF_PER_AED = 158.0
+FRAIS_AANI = 2.0
 
 def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     requests.post(url, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"})
+
+def frais_transfert_momo(xaf):
+    return 0.002 * xaf + 4
+
+def frais_retrait_momo(xaf):
+    if xaf <= 4166:
+        return 54.0
+    elif xaf <= 333332:
+        return 0.01 * xaf + 0.002 * xaf + 4
+    else:
+        return 4004.0
 
 def has_method(methods, keyword):
     if keyword == "aani":
@@ -61,6 +74,22 @@ def nick_info(fiat, trade_type, keyword, montant, nick_cherche, require_flot=Fal
             return True, float(adv["price"])
     return False, None
 
+def gains_dubai_douala(capital, prix_v, prix_a):
+    usdt = (capital - FRAIS_AANI) / prix_v
+    xaf = usdt * prix_a
+    brut = (xaf / CROSS_XAF_PER_AED) - capital
+    retrait = ((xaf - frais_retrait_momo(xaf)) / CROSS_XAF_PER_AED) - capital
+    transfert = ((xaf - frais_transfert_momo(xaf)) / CROSS_XAF_PER_AED) - capital
+    return xaf, brut, retrait, transfert
+
+def gain_douala_dubai(capital, prix_v, prix_a):
+    capital_xaf = capital * CROSS_XAF_PER_AED
+    frais_t = frais_transfert_momo(capital_xaf)
+    usdt2 = (capital_xaf - frais_t) / prix_v
+    aed_recu = usdt2 * prix_a
+    gain = aed_recu - capital - FRAIS_AANI
+    return aed_recu, gain
+
 def main():
     try:
         with open("ponts.json") as f: ponts = json.load(f)
@@ -79,13 +108,18 @@ def main():
             if v_ok and a_ok:
                 if deja_alerte:
                     send(f"✅ <b>GARDIEN - {capital:.0f} AED - PONT RÉTABLI</b>\n\n✅ {vendeur} a réouvert (Aani).\n✅ {acheteur} est encore là (MoMo {float_txt}).\n\nLe pont est à nouveau bon, tu peux y retourner.")
-                # Verif prix a bouge
                 ancien_pv = p.get("prix_vendeur")
                 ancien_pa = p.get("prix_acheteur")
-                if ancien_pv and abs(prix_v_now - float(ancien_pv)) > 0.001:
-                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n🛒 {vendeur} (Aani) : {float(ancien_pv)} -> {prix_v_now} AED\n💰 {acheteur} est toujours à {prix_a_now} XAF\n\nVérifie ton gain avant d'acheter, le prix a changé !")
-                if ancien_pa and abs(prix_a_now - float(ancien_pa)) > 0.01:
-                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n💰 {acheteur} (MoMo {float_txt}) : {float(ancien_pa)} -> {prix_a_now} XAF\n🛒 {vendeur} est toujours à {prix_v_now} AED\n\nVérifie ton gain avant de vendre, le prix a changé !")
+                prix_a_bouge = ancien_pa and abs(prix_a_now - float(ancien_pa)) > 0.01
+                prix_v_bouge = ancien_pv and abs(prix_v_now - float(ancien_pv)) > 0.001
+                if prix_v_bouge or prix_a_bouge:
+                    xaf_now, brut_now, ret_now, trans_now = gains_dubai_douala(capital, prix_v_now, prix_a_now)
+                    if ancien_pv and ancien_pa:
+                        _, brut_avant, ret_avant, trans_avant = gains_dubai_douala(capital, float(ancien_pv), float(ancien_pa))
+                        avant_txt = f"\n\nAvant tu gagnais : +{brut_avant:.2f} AED / retrait +{ret_avant:.2f} / transfert +{trans_avant:.2f}"
+                    else:
+                        avant_txt = ""
+                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n🛒 {vendeur} (Aani) : {ancien_pv} -> {prix_v_now} AED\n💰 {acheteur} (MoMo {float_txt}) : {ancien_pa} -> {prix_a_now} XAF\n\nTu reçois maintenant : {xaf_now:,.0f} XAF\n✅ Nouveau gain si tu ne transfères pas : <b>+{brut_now:.2f} AED</b>\n✅ Nouveau gain retrait : <b>+{ret_now:.2f} AED</b>\n✅ Nouveau gain transfert : <b>+{trans_now:.2f} AED</b>{avant_txt}\n\nVérifie avant d'acheter !")
                 p["prix_vendeur"] = prix_v_now
                 p["prix_acheteur"] = prix_a_now
                 p["alerte_envoyee"] = False
@@ -102,7 +136,8 @@ def main():
                         send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (Aani).\n⏳ Pas de remplaçant MoMo {float_txt} pour l'instant. Je continue à chercher, tant que le bot principal n'a pas envoyé un nouveau pont.")
                     p["alerte_envoyee"] = True
                     nouveaux.append(p); continue
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - MoMo {float_txt} uniquement :</b>\nAchète toujours chez {vendeur} (Aani)\nVends chez {new_buyer} à {prix} XAF (MoMo {float_txt})")
+                xaf_new, brut_new, ret_new, trans_new = gains_dubai_douala(capital, float(p.get("prix_vendeur") or prix_v_now or 3.72), prix)
+                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - MoMo {float_txt} uniquement :</b>\nAchète toujours chez {vendeur} (Aani)\nVends chez {new_buyer} à {prix} XAF (MoMo {float_txt})\n\n✅ Nouveau gain si tu ne transfères pas : <b>+{brut_new:.2f} AED</b>\n✅ Nouveau gain retrait : <b>+{ret_new:.2f} AED</b>\n✅ Nouveau gain transfert : <b>+{trans_new:.2f} AED</b>")
                 p["acheteur"] = new_buyer
                 p["prix_acheteur"] = prix
                 p["alerte_envoyee"] = False
@@ -120,10 +155,16 @@ def main():
                     send(f"✅ <b>GARDIEN - {capital:.0f} AED - PONT RÉTABLI</b>\n\n✅ {vendeur} a réouvert (MoMo).\n✅ {acheteur} est encore là (Aani).\n\nLe pont est à nouveau bon, tu peux y retourner.")
                 ancien_pv = p.get("prix_vendeur")
                 ancien_pa = p.get("prix_acheteur")
-                if ancien_pv and abs(prix_v_now - float(ancien_pv)) > 0.01:
-                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n🛒 {vendeur} (MoMo) : {float(ancien_pv)} -> {prix_v_now} XAF\n💰 {acheteur} est toujours à {prix_a_now} AED\n\nVérifie ton gain avant d'acheter, le prix a changé !")
-                if ancien_pa and abs(prix_a_now - float(ancien_pa)) > 0.001:
-                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n💰 {acheteur} (Aani) : {float(ancien_pa)} -> {prix_a_now} AED\n🛒 {vendeur} est toujours à {prix_v_now} XAF\n\nVérifie ton gain avant de vendre, le prix a changé !")
+                prix_v_bouge = ancien_pv and abs(prix_v_now - float(ancien_pv)) > 0.01
+                prix_a_bouge = ancien_pa and abs(prix_a_now - float(ancien_pa)) > 0.001
+                if prix_v_bouge or prix_a_bouge:
+                    aed_now, gain_now = gain_douala_dubai(capital, prix_v_now, prix_a_now)
+                    if ancien_pv and ancien_pa:
+                        _, gain_avant = gain_douala_dubai(capital, float(ancien_pv), float(ancien_pa))
+                        avant_txt = f"\n\nAvant tu gagnais : +{gain_avant:.2f} AED"
+                    else:
+                        avant_txt = ""
+                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n🛒 {vendeur} (MoMo) : {ancien_pv} -> {prix_v_now} XAF\n💰 {acheteur} (Aani) : {ancien_pa} -> {prix_a_now} AED\n\nTu reçois maintenant : {aed_now:.2f} AED\n✅ Nouveau gain net : <b>+{gain_now:.2f} AED</b>{avant_txt}\n\nVérifie avant d'acheter !")
                 p["prix_vendeur"] = prix_v_now
                 p["prix_acheteur"] = prix_a_now
                 p["alerte_envoyee"] = False
@@ -140,7 +181,8 @@ def main():
                         send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (MoMo).\n⏳ Pas de remplaçant Aani pour l'instant. Je continue à chercher, tant que le bot principal n'a pas envoyé un nouveau pont.")
                     p["alerte_envoyee"] = True
                     nouveaux.append(p); continue
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - Aani uniquement :</b>\nAchète toujours chez {vendeur} (MoMo)\nVends chez {new_buyer} à {prix} AED (Aani)")
+                _, gain_new = gain_douala_dubai(capital, float(p.get("prix_vendeur") or prix_v_now or 600), prix)
+                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - Aani uniquement :</b>\nAchète toujours chez {vendeur} (MoMo)\nVends chez {new_buyer} à {prix} AED (Aani)\n\n✅ Nouveau gain net : <b>+{gain_new:.2f} AED</b>")
                 p["acheteur"] = new_buyer
                 p["prix_acheteur"] = prix
                 p["alerte_envoyee"] = False

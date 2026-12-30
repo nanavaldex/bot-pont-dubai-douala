@@ -7,6 +7,11 @@ def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     requests.post(url, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"})
 
+def has_method(methods, keyword):
+    if keyword == "aani":
+        return any(m == "aani" for m in methods)
+    return any(keyword in m for m in methods)
+
 def get_price(fiat, trade_type, keyword, montant, require_flot=False):
     url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
     for page in [1, 2, 3]:
@@ -21,7 +26,7 @@ def get_price(fiat, trade_type, keyword, montant, require_flot=False):
             if adv.get("isTradable") == False: continue
             if nick.lower().strip() == "gin_ng": continue
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
-            if not any(keyword in m for m in methods): continue
+            if not has_method(methods, keyword): continue
             if require_flot:
                 remark = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
                 if "float" not in remark: continue
@@ -46,7 +51,7 @@ def nick_existe(fiat, trade_type, keyword, montant, nick_cherche, require_flot=F
             if adv.get("isTradable") == False: continue
             if nick.lower().strip() == "gin_ng": continue
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
-            if not any(keyword in m for m in methods): continue
+            if not has_method(methods, keyword): continue
             if require_flot:
                 remark = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
                 if "float" not in remark: continue
@@ -66,45 +71,62 @@ def main():
         sens = p["sens"]; capital = float(p["capital"])
         vendeur = p["vendeur"]; acheteur = p["acheteur"]
         is_flot_pont = p.get("is_flot", True)
+        deja_alerte = p.get("alerte_envoyee", False)
         float_txt = "FLOAT" if is_flot_pont else "MoMo normal"
         if sens == "DUBAI->DOUALA":
             v_ok = nick_existe("AED", "BUY", "aani", capital, vendeur)
             a_ok = nick_existe("XAF", "SELL", "momo", float(p["montant_acheteur"]), acheteur, require_flot=is_flot_pont)
             if v_ok and a_ok:
+                p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok and not a_ok:
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} et {acheteur} ont fermé. J'attends un nouveau pont.")
-                continue
+                if not deja_alerte:
+                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} et {acheteur} ont fermé. Je continue à chercher, j'attends que le bot principal envoie un nouveau pont.")
+                p["alerte_envoyee"] = True
+                nouveaux.append(p); continue
             if not a_ok:
                 prix, new_buyer = get_price("XAF", "SELL", "momo", float(p["montant_acheteur"]), require_flot=is_flot_pont)
                 if not prix:
-                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (Aani).\n⏳ Pas de remplaçant MoMo {float_txt} pour l'instant.")
+                    if not deja_alerte:
+                        send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (Aani).\n⏳ Pas de remplaçant MoMo {float_txt} pour l'instant. Je continue à chercher, tant que le bot principal n'a pas envoyé un nouveau pont.")
+                    p["alerte_envoyee"] = True
                     nouveaux.append(p); continue
                 send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - MoMo {float_txt} uniquement :</b>\nAchète toujours chez {vendeur} (Aani)\nVends chez {new_buyer} à {prix} XAF (MoMo {float_txt})")
                 p["acheteur"] = new_buyer
+                p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok:
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (MoMo {float_txt}).\n⏳ J'attends un nouveau vendeur Aani.")
-                continue
+                if not deja_alerte:
+                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (MoMo {float_txt}).\n⏳ J'attends un nouveau vendeur Aani. Je continue à chercher.")
+                p["alerte_envoyee"] = True
+                nouveaux.append(p); continue
         else:
             v_ok = nick_existe("XAF", "BUY", "momo", float(p["montant_vendeur"]), vendeur)
             a_ok = nick_existe("AED", "SELL", "aani", float(p["montant_acheteur"]), acheteur)
             if v_ok and a_ok:
+                p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok and not a_ok:
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} et {acheteur} ont fermé. J'attends un nouveau pont.")
-                continue
+                if not deja_alerte:
+                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} et {acheteur} ont fermé. Je continue à chercher, j'attends que le bot principal envoie un nouveau pont.")
+                p["alerte_envoyee"] = True
+                nouveaux.append(p); continue
             if not a_ok:
                 prix, new_buyer = get_price("AED", "SELL", "aani", float(p["montant_acheteur"]))
                 if not prix:
-                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (MoMo).\n⏳ Pas de remplaçant Aani pour l'instant.")
+                    if not deja_alerte:
+                        send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (MoMo).\n⏳ Pas de remplaçant Aani pour l'instant. Je continue à chercher, tant que le bot principal n'a pas envoyé un nouveau pont.")
+                    p["alerte_envoyee"] = True
                     nouveaux.append(p); continue
                 send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - Aani uniquement :</b>\nAchète toujours chez {vendeur} (MoMo)\nVends chez {new_buyer} à {prix} AED (Aani)")
                 p["acheteur"] = new_buyer
+                p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok:
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (Aani).\n⏳ J'attends un nouveau vendeur MoMo.")
-                continue
+                if not deja_alerte:
+                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (Aani).\n⏳ J'attends un nouveau vendeur MoMo. Je continue à chercher.")
+                p["alerte_envoyee"] = True
+                nouveaux.append(p); continue
     with open("ponts.json", "w") as f: json.dump(nouveaux, f)
     print("GARDIEN FINI - 1 tour fait")
 

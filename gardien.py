@@ -77,6 +77,8 @@ def main():
             v_ok = nick_existe("AED", "BUY", "aani", capital, vendeur)
             a_ok = nick_existe("XAF", "SELL", "momo", float(p["montant_acheteur"]), acheteur, require_flot=is_flot_pont)
             if v_ok and a_ok:
+                if deja_alerte:
+                    send(f"✅ <b>GARDIEN - {capital:.0f} AED - PONT RÉTABLI</b>\n\n✅ {vendeur} a réouvert (Aani).\n✅ {acheteur} est encore là (MoMo {float_txt}).\n\nLe pont est à nouveau bon, tu peux y retourner.")
                 p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok and not a_ok:
@@ -104,6 +106,8 @@ def main():
             v_ok = nick_existe("XAF", "BUY", "momo", float(p["montant_vendeur"]), vendeur)
             a_ok = nick_existe("AED", "SELL", "aani", float(p["montant_acheteur"]), acheteur)
             if v_ok and a_ok:
+                if deja_alerte:
+                    send(f"✅ <b>GARDIEN - {capital:.0f} AED - PONT RÉTABLI</b>\n\n✅ {vendeur} a réouvert (MoMo).\n✅ {acheteur} est encore là (Aani).\n\nLe pont est à nouveau bon, tu peux y retourner.")
                 p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok and not a_ok:

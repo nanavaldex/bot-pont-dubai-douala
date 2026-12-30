@@ -25,11 +25,21 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
             if not any(keyword in m for m in methods):
                 continue
-            # --- FILTRE FLOT ---
+
+            # --- FILTRE ANTI-LIMITE : On vire ceux qui demandent du BTC ---
+            filtre = adv.get("counterpartyFilter") or adv.get("counterPartyFilter") or {}
+            min_btc = float(filtre.get("minBtcPosition", 0) or 0)
+            min_orders = int(filtre.get("minOrderCount", 0) or 0)
+            if min_btc > 0:
+                continue
+            if min_orders > 5:
+                continue
+
             if require_flot:
                 remark = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
                 if "flot" not in remark and "float" not in remark:
                     continue
+
             min_lim = float(adv.get("minSingleTransAmount", 0))
             max_lim = float(adv.get("maxSingleTransAmount", 0))
             if not (min_lim <= montant_a_verifier <= max_lim):
@@ -51,10 +61,8 @@ def main():
         buy_aed, seller1, min1, max1 = get_price("AED", "BUY", "aani", CAPITAL_AED)
         if buy_aed:
             usdt = (CAPITAL_AED - FRAIS_AANI) / buy_aed
-            # 1. On essaie d'abord un acheteur FLOT
             sell_xaf, buyer1, min2, max2 = get_price("XAF", "SELL", "momo", usdt * 650, require_flot=True)
             is_flot = True
-            # 2. Si pas de FLOT pour ce montant, on prend MoMo normal
             if not sell_xaf:
                 sell_xaf, buyer1, min2, max2 = get_price("XAF", "SELL", "momo", usdt * 650, require_flot=False)
                 is_flot = False

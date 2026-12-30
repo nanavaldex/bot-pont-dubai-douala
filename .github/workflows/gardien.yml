@@ -22,3 +22,10 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
         run: python gardien.py
+      - name: Sauver ponts.json
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@bot.com"
+          git add ponts.json || true
+          git commit -m "gardien carnet" || true
+          git push || true

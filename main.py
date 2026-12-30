@@ -10,40 +10,25 @@ FRAIS_AANI = 2.0
 def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False):
     url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
     for page in [1, 2, 3]:
-        payload = {
-            "asset": "USDT",
-            "fiat": fiat,
-            "tradeType": trade_type,
-            "page": page, "rows": 20,
-            "payTypes": [],
-            "publisherType": None
-        }
+        payload = {"asset": "USDT", "fiat": fiat, "tradeType": trade_type, "page": page, "rows": 20, "payTypes": [], "publisherType": None}
         r = requests.post(url, json=payload, timeout=20)
         data = r.json().get("data", [])
         for item in data:
             adv = item["adv"]
             nick = item.get("advertiser", {}).get("nickName", "?")
-            if float(adv.get("buyerBtcPositionLimit", 0) or 0) > 0:
-                continue
-            if int(float(adv.get("buyerKycLimit", 0) or 0)) > 1:
-                continue
-            if int(float(adv.get("buyerRegDaysLimit", 0) or 0)) > 30:
-                continue
-            if adv.get("isTradable") == False:
-                continue
-            if nick.lower().strip() == "gin_ng":
-                continue
+            if float(adv.get("buyerBtcPositionLimit", 0) or 0) > 0: continue
+            if int(float(adv.get("buyerKycLimit", 0) or 0)) > 1: continue
+            if int(float(adv.get("buyerRegDaysLimit", 0) or 0)) > 30: continue
+            if adv.get("isTradable") == False: continue
+            if nick.lower().strip() == "gin_ng": continue
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
-            if not any(keyword in m for m in methods):
-                continue
+            if not any(keyword in m for m in methods): continue
             if require_flot:
                 remark = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
-                if "flot" not in remark and "float" not in remark:
-                    continue
+                if "float" not in remark: continue
             min_lim = float(adv.get("minSingleTransAmount", 0))
             max_lim = float(adv.get("maxSingleTransAmount", 0))
-            if not (min_lim <= montant_a_verifier <= max_lim):
-                continue
+            if not (min_lim <= montant_a_verifier <= max_lim): continue
             return float(adv["price"]), nick, min_lim, max_lim
     return None, None, None, None
 
@@ -51,17 +36,13 @@ def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     requests.post(url, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"})
 
-def sauver_pont(sens, capital, vendeur, acheteur, montant_vendeur, montant_acheteur):
+def sauver_pont(sens, capital, vendeur, acheteur, montant_vendeur, montant_acheteur, is_flot=True):
     try:
-        with open("ponts.json") as f:
-            ponts = json.load(f)
-    except:
-        ponts = []
-    # On efface l'ancien pont du même sens et même capital pour ne pas surveiller 2 fois
+        with open("ponts.json") as f: ponts = json.load(f)
+    except: ponts = []
     ponts = [p for p in ponts if not (p["sens"] == sens and p["capital"] == capital)]
-    ponts.append({"sens": sens, "capital": capital, "vendeur": vendeur, "acheteur": acheteur, "montant_vendeur": montant_vendeur, "montant_acheteur": montant_acheteur})
-    with open("ponts.json", "w") as f:
-        json.dump(ponts, f)
+    ponts.append({"sens": sens, "capital": capital, "vendeur": vendeur, "acheteur": acheteur, "montant_vendeur": montant_vendeur, "montant_acheteur": montant_acheteur, "is_flot": is_flot})
+    with open("ponts.json", "w") as f: json.dump(ponts, f)
 
 def main():
     deja = set()
@@ -80,9 +61,9 @@ def main():
                 gain = (xaf_recu / CROSS_XAF_PER_AED) - CAPITAL_AED
                 key = f"1-{seller1}"
                 if gain >= MIN_GAIN and key not in deja:
-                    flot_txt = "✅ FLOT MTN" if is_flot else "📱 MoMo normal"
+                    flot_txt = "✅ FLOAT MTN" if is_flot else "📱 MoMo normal"
                     send(f"🌉 <b>PONT DUBAI -&gt; DOUALA - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_aed} AED</b> chez {seller1}\n💳 Aani | Limit: {min1:.0f}-{max1:.0f}\n\n💰 Revends a <b>{sell_xaf} XAF</b> chez {buyer1}\n{flot_txt} | Limit: {min2:.0f}-{max2:.0f}\n\nAvec {CAPITAL_AED:.0f} AED - 2 AED frais -> {xaf_recu:,.0f} XAF\n✅ Gain net : <b>+{gain:.2f} AED</b>")
-                    sauver_pont("DUBAI->DOUALA", CAPITAL_AED, seller1, buyer1, CAPITAL_AED, usdt * 650)
+                    sauver_pont("DUBAI->DOUALA", CAPITAL_AED, seller1, buyer1, CAPITAL_AED, usdt * 650, is_flot)
                     deja.add(key)
         CAPITAL_XAF = CAPITAL_AED * CROSS_XAF_PER_AED
         buy_xaf, seller2, min3, max3 = get_price("XAF", "BUY", "momo", CAPITAL_XAF)
@@ -95,7 +76,7 @@ def main():
                 key2 = f"2-{seller2}"
                 if gain2 >= MIN_GAIN and key2 not in deja:
                     send(f"🌉 <b>PONT DOUALA -&gt; DUBAI - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_xaf} XAF</b> chez {seller2}\n📱 MoMo | Limit: {min3:.0f}-{max3:.0f} XAF\n\n💰 Revends a <b>{sell_aed} AED</b> chez {buyer2}\n💳 Aani | Limit: {min4:.0f}-{max4:.0f} AED\n\nAvec {CAPITAL_XAF:,.0f} XAF -> {aed_recu:.2f} AED\n✅ Gain net : <b>+{gain2:.2f} AED</b>")
-                    sauver_pont("DOUALA->DUBAI", CAPITAL_AED, seller2, buyer2, CAPITAL_XAF, usdt2 * 3.7)
+                    sauver_pont("DOUALA->DUBAI", CAPITAL_AED, seller2, buyer2, CAPITAL_XAF, usdt2 * 3.7, True)
                     deja.add(key2)
 
 if __name__ == "__main__":

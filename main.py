@@ -5,6 +5,7 @@ CHAT_ID = os.environ.get("CHAT_ID")
 
 CROSS_XAF_PER_AED = 158.0
 MONTANTS = [100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0, 1000.0]
+FRAIS_AANI = 2.0  # 2 AED de frais Aani
 
 def get_price(fiat, trade_type, keyword, montant_a_verifier):
     url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
@@ -29,46 +30,46 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier):
             if not (min_lim <= montant_a_verifier <= max_lim):
                 continue
             nick = item.get("advertiser", {}).get("nickName", "?")
-            pays = ", ".join([m.get("identifier","?") for m in adv.get("tradeMethods", [])])
-            return float(adv["price"]), nick, pays, min_lim, max_lim
-    return None, None, None, None, None
+            return float(adv["price"]), nick, min_lim, max_lim
+    return None, None, None, None
 
 def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     requests.post(url, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"})
 
 def main():
-    deja_envoye = set()
+    deja = set()
     for CAPITAL_AED in MONTANTS:
-        # Gain minimum selon le montant
-        MIN_GAIN_AED = 5.0 if CAPITAL_AED <= 300 else 10.0
-        buy_aed, seller, pay_buy, min1, max1 = get_price("AED", "BUY", "aani", CAPITAL_AED)
-        if not buy_aed:
-            print(f"Pas de vendeur Aani pour {CAPITAL_AED:.0f} AED")
-            continue
-        if seller in deja_envoye:
-            continue
-        usdt_amount = CAPITAL_AED / buy_aed
-        sell_xaf, buyer, pay_sell, min2, max2 = get_price("XAF", "SELL", "momo", usdt_amount * 650)
-        if not sell_xaf:
-            print(f"Pas d'acheteur MoMo pour {CAPITAL_AED:.0f} AED")
-            continue
-        xaf_recu = usdt_amount * sell_xaf
-        valeur_en_aed = xaf_recu / CROSS_XAF_PER_AED
-        gain = valeur_en_aed - CAPITAL_AED
-        print(f"[{CAPITAL_AED:.0f}] Achat: {buy_aed} AED chez {seller} | Gain: {gain:.2f} AED (min {MIN_GAIN_AED})")
-        if gain >= MIN_GAIN_AED:
-            msg = (
-                f"🌉 <b>PONT - {CAPITAL_AED:.0f} AED OK</b>\n\n"
-                f"🛒 Achete USDT a <b>{buy_aed} AED</b> chez {seller}\n"
-                f"💳 Aani | Limit: {min1:.0f} - {max1:.0f} AED ✅\n\n"
-                f"💰 Revends a <b>{sell_xaf} XAF</b> chez {buyer}\n"
-                f"📱 MoMo | Limit: {min2:.0f} - {max2:.0f} XAF ✅\n\n"
-                f"Avec {CAPITAL_AED:.0f} AED -> {xaf_recu:,.0f} XAF\n"
-                f"✅ Gain : <b>+{gain:.2f} AED</b>"
-            )
-            send(msg)
-            deja_envoye.add(seller)
+        MIN_GAIN = 5.0 if CAPITAL_AED <= 300 else 10.0
+
+        # ===== SENS 1 : DUBAI -> DOUALA (Aani -> MoMo) =====
+        buy_aed, seller1, min1, max1 = get_price("AED", "BUY", "aani", CAPITAL_AED)
+        if buy_aed:
+            usdt = (CAPITAL_AED - FRAIS_AANI) / buy_aed
+            sell_xaf, buyer1, min2, max2 = get_price("XAF", "SELL", "momo", usdt * 650)
+            if sell_xaf:
+                xaf_recu = usdt * sell_xaf
+                gain = (xaf_recu / CROSS_XAF_PER_AED) - CAPITAL_AED
+                print(f"[{CAPITAL_AED:.0f}] DUBAI->DOUALA Gain: {gain:.2f}")
+                key = f"1-{seller1}"
+                if gain >= MIN_GAIN and key not in deja:
+                    send(f"🌉 <b>PONT DUBAI -&gt; DOUALA - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_aed} AED</b> chez {seller1}\n💳 Aani | Limit: {min1:.0f}-{max1:.0f}\n\n💰 Revends a <b>{sell_xaf} XAF</b> chez {buyer1}\n📱 MoMo | Limit: {min2:.0f}-{max2:.0f}\n\nAvec {CAPITAL_AED:.0f} AED - 2 AED frais -> {xaf_recu:,.0f} XAF\n✅ Gain net : <b>+{gain:.2f} AED</b>")
+                    deja.add(key)
+
+        # ===== SENS 2 : DOUALA -> DUBAI (MoMo -> Aani) =====
+        CAPITAL_XAF = CAPITAL_AED * CROSS_XAF_PER_AED
+        buy_xaf, seller2, min3, max3 = get_price("XAF", "BUY", "momo", CAPITAL_XAF)
+        if buy_xaf:
+            usdt2 = CAPITAL_XAF / buy_xaf
+            sell_aed, buyer2, min4, max4 = get_price("AED", "SELL", "aani", usdt2 * 3.7)
+            if sell_aed:
+                aed_recu = usdt2 * sell_aed
+                gain2 = aed_recu - CAPITAL_AED - FRAIS_AANI
+                print(f"[{CAPITAL_AED:.0f}] DOUALA->DUBAI Gain: {gain2:.2f}")
+                key2 = f"2-{seller2}"
+                if gain2 >= MIN_GAIN and key2 not in deja:
+                    send(f"🌉 <b>PONT DOUALA -&gt; DUBAI - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_xaf} XAF</b> chez {seller2}\n📱 MoMo | Limit: {min3:.0f}-{max3:.0f} XAF\n\n💰 Revends a <b>{sell_aed} AED</b> chez {buyer2}\n💳 Aani | Limit: {min4:.0f}-{max4:.0f} AED\n\nAvec {CAPITAL_XAF:,.0f} XAF -> {aed_recu:.2f} AED\n✅ Gain net : <b>+{gain2:.2f} AED</b>")
+                    deja.add(key2)
 
 if __name__ == "__main__":
     main()

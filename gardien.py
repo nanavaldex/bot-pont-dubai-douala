@@ -1,4 +1,4 @@
-import requests, os, json, time
+import requests, os, json
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID")
@@ -57,34 +57,34 @@ def trouver_remplacant(fiat, trade_type, keyword, montant, ancien_nick):
             return nick, float(adv["price"])
     return None, None
 
-print("GARDIEN DEMARRE - je surveille les ponts...")
-while True:
-    try:
-        with open("ponts.json") as f:
-            ponts = json.load(f)
-    except:
-        ponts = []
-    for pont in ponts:
-        sens = pont["sens"]
-        is_dubai_douala = "DUBAI->" in sens
-        fiat_v = "AED" if is_dubai_douala else "XAF"
-        key_v = "aani" if is_dubai_douala else "momo"
-        fiat_a = "XAF" if is_dubai_douala else "AED"
-        key_a = "momo" if is_dubai_douala else "aani"
-        vendeur_ok, _ = annonce_existe(fiat_v, "BUY", key_v, pont["vendeur"], pont["montant_vendeur"])
-        acheteur_ok, _ = annonce_existe(fiat_a, "SELL", key_a, pont["acheteur"], pont["montant_acheteur"])
-        if not vendeur_ok:
-            nouveau, prix = trouver_remplacant(fiat_v, "BUY", key_v, pont["montant_vendeur"], pont["vendeur"])
-            if nouveau:
-                send(f"🚨 <b>GARDIEN - {sens} - {pont['capital']:.0f} AED</b>\n\n❌ {pont['vendeur']} a fermé son annonce, laisse-le.\n✅ {pont['acheteur']} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\n🛒 Achète chez <b>{nouveau} à {prix}</b>\n💰 Vends toujours chez {pont['acheteur']}\n\nLe pont est encore debout, tu peux trader.")
-                pont["vendeur"] = nouveau
-            else:
-                send(f"🚨 <b>GARDIEN - {sens}</b>\n\n❌ {pont['vendeur']} a fermé, pas de remplaçant pour l'instant. {pont['acheteur']} est encore là, j'attends.")
-        if not acheteur_ok:
-            nouveau2, prix2 = trouver_remplacant(fiat_a, "SELL", key_a, pont["montant_acheteur"], pont["acheteur"])
-            if nouveau2:
-                send(f"🚨 <b>GARDIEN - {sens} - {pont['capital']:.0f} AED</b>\n\n❌ {pont['acheteur']} a fermé son annonce, laisse-le.\n✅ {pont['vendeur']} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\n🛒 Achète toujours chez {pont['vendeur']}\n💰 Vends chez <b>{nouveau2} à {prix2}</b>")
-                pont["acheteur"] = nouveau2
-    with open("ponts.json", "w") as f:
-        json.dump(ponts, f)
-    time.sleep(120)
+try:
+    with open("ponts.json") as f:
+        ponts = json.load(f)
+except:
+    ponts = []
+
+for pont in ponts:
+    sens = pont["sens"]
+    is_dubai_douala = "DUBAI->" in sens
+    fiat_v = "AED" if is_dubai_douala else "XAF"
+    key_v = "aani" if is_dubai_douala else "momo"
+    fiat_a = "XAF" if is_dubai_douala else "AED"
+    key_a = "momo" if is_dubai_douala else "aani"
+    vendeur_ok, _ = annonce_existe(fiat_v, "BUY", key_v, pont["vendeur"], pont["montant_vendeur"])
+    acheteur_ok, _ = annonce_existe(fiat_a, "SELL", key_a, pont["acheteur"], pont["montant_acheteur"])
+    if not vendeur_ok:
+        nouveau, prix = trouver_remplacant(fiat_v, "BUY", key_v, pont["montant_vendeur"], pont["vendeur"])
+        if nouveau:
+            send(f"🚨 <b>GARDIEN - {sens} - {pont['capital']:.0f} AED</b>\n\n❌ {pont['vendeur']} a fermé son annonce, laisse-le.\n✅ {pont['acheteur']} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\n🛒 Achète chez <b>{nouveau} à {prix}</b>\n💰 Vends toujours chez {pont['acheteur']}\n\nLe pont est encore debout, tu peux trader.")
+            pont["vendeur"] = nouveau
+        else:
+            send(f"🚨 <b>GARDIEN - {sens}</b>\n\n❌ {pont['vendeur']} a fermé, pas de remplaçant pour l'instant. {pont['acheteur']} est encore là, j'attends.")
+    if not acheteur_ok:
+        nouveau2, prix2 = trouver_remplacant(fiat_a, "SELL", key_a, pont["montant_acheteur"], pont["acheteur"])
+        if nouveau2:
+            send(f"🚨 <b>GARDIEN - {sens} - {pont['capital']:.0f} AED</b>\n\n❌ {pont['acheteur']} a fermé son annonce, laisse-le.\n✅ {pont['vendeur']} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\n🛒 Achète toujours chez {pont['vendeur']}\n💰 Vends chez <b>{nouveau2} à {prix2}</b>")
+            pont["acheteur"] = nouveau2
+
+with open("ponts.json", "w") as f:
+    json.dump(ponts, f)
+print("GARDIEN FINI - 1 tour fait")

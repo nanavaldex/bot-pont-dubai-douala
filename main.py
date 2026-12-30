@@ -52,12 +52,12 @@ def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     requests.post(url, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"})
 
-def sauver_pont(sens, capital, vendeur, acheteur, montant_vendeur, montant_acheteur, is_flot=True):
+def sauver_pont(sens, capital, vendeur, acheteur, montant_vendeur, montant_acheteur, prix_vendeur, prix_acheteur, is_flot=True):
     try:
         with open("ponts.json") as f: ponts = json.load(f)
     except: ponts = []
     ponts = [p for p in ponts if not (p["sens"] == sens and p["capital"] == capital)]
-    ponts.append({"sens": sens, "capital": capital, "vendeur": vendeur, "acheteur": acheteur, "montant_vendeur": montant_vendeur, "montant_acheteur": montant_acheteur, "is_flot": is_flot})
+    ponts.append({"sens": sens, "capital": capital, "vendeur": vendeur, "acheteur": acheteur, "montant_vendeur": montant_vendeur, "montant_acheteur": montant_acheteur, "prix_vendeur": prix_vendeur, "prix_acheteur": prix_acheteur, "is_flot": is_flot})
     with open("ponts.json", "w") as f: json.dump(ponts, f)
 
 def main():
@@ -84,7 +84,7 @@ def main():
                 if gain >= MIN_GAIN and key not in deja:
                     flot_txt = "✅ FLOAT MTN" if is_flot else "📱 MoMo normal"
                     send(f"🌉 <b>PONT DUBAI -&gt; DOUALA - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_aed} AED</b> chez {seller1}\n💳 Aani | Limit: {min1:.0f}-{max1:.0f}\n\n💰 Revends a <b>{sell_xaf} XAF</b> chez {buyer1}\n{flot_txt} | Limit: {min2:.0f}-{max2:.0f}\n\nAvec {CAPITAL_AED:.0f} AED - 2 AED frais -> {xaf_recu:,.0f} XAF\n💸 Frais retrait MoMo: {frais_ret:,.0f} XAF\n💸 Frais transfert MoMo: {frais_trans:,.0f} XAF\n✅ Gain si tu ne transfères pas: <b>+{gain_brut:.2f} AED</b>\n✅ Gain net si tu retires: <b>+{gain_retrait:.2f} AED</b>\n✅ Gain net si tu transfères à X: <b>+{gain_transfert:.2f} AED</b>")
-                    sauver_pont("DUBAI->DOUALA", CAPITAL_AED, seller1, buyer1, CAPITAL_AED, usdt * 650, is_flot)
+                    sauver_pont("DUBAI->DOUALA", CAPITAL_AED, seller1, buyer1, CAPITAL_AED, usdt * 650, buy_aed, sell_xaf, is_flot)
                     deja.add(key)
         CAPITAL_XAF = CAPITAL_AED * CROSS_XAF_PER_AED
         buy_xaf, seller2, min3, max3 = get_price("XAF", "BUY", "momo", CAPITAL_XAF)
@@ -98,7 +98,7 @@ def main():
                 key2 = f"2-{seller2}"
                 if gain2 >= MIN_GAIN and key2 not in deja:
                     send(f"🌉 <b>PONT DOUALA -&gt; DUBAI - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_xaf} XAF</b> chez {seller2}\n📱 MoMo | Limit: {min3:.0f}-{max3:.0f} XAF\n\n💰 Revends a <b>{sell_aed} AED</b> chez {buyer2}\n💳 Aani | Limit: {min4:.0f}-{max4:.0f} AED\n\nAvec {CAPITAL_XAF:,.0f} XAF - {frais_trans_achat:,.0f} XAF frais transfert MoMo -> {aed_recu:.2f} AED\n✅ Gain net : <b>+{gain2:.2f} AED</b>")
-                    sauver_pont("DOUALA->DUBAI", CAPITAL_AED, seller2, buyer2, CAPITAL_XAF, usdt2 * 3.7, True)
+                    sauver_pont("DOUALA->DUBAI", CAPITAL_AED, seller2, buyer2, CAPITAL_XAF, usdt2 * 3.7, buy_xaf, sell_aed, True)
                     deja.add(key2)
 
 if __name__ == "__main__":

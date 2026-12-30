@@ -1,10 +1,15 @@
 name: Pont de la bot
+
+permissions:
+  contents: write
+
 on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+
 jobs:
-  bot:
+  pont:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,14 +17,15 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install requests
-      - run: python main.py
+      - name: Lancer le bot
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: python main.py
       - name: Sauver ponts.json
         run: |
           git config user.name "bot"
           git config user.email "bot@bot.com"
           git add ponts.json || true
-          git commit -m "maj ponts" || true
+          git commit -m "carnet" || true
           git push || true

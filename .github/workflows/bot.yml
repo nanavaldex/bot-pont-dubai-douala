@@ -1,12 +1,10 @@
-name: Bot Pont
-
+name: Pont de la bot
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
-
 jobs:
-  run:
+  bot:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,3 +16,10 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
+      - name: Sauver ponts.json
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@bot.com"
+          git add ponts.json || true
+          git commit -m "maj ponts" || true
+          git push || true

@@ -2,7 +2,6 @@ import requests, os, json
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID")
-CROSS_XAF_PER_AED = 158.0
 
 def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
@@ -25,7 +24,7 @@ def get_price(fiat, trade_type, keyword, montant, require_flot=False):
             if not any(keyword in m for m in methods): continue
             if require_flot:
                 remark = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
-                if "flot" not in remark and "float" not in remark: continue
+                if "float" not in remark: continue
             min_lim = float(adv.get("minSingleTransAmount", 0))
             max_lim = float(adv.get("maxSingleTransAmount", 0))
             if not (min_lim <= montant <= max_lim): continue
@@ -50,7 +49,7 @@ def nick_existe(fiat, trade_type, keyword, montant, nick_cherche, require_flot=F
             if not any(keyword in m for m in methods): continue
             if require_flot:
                 remark = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
-                if "flot" not in remark and "float" not in remark: continue
+                if "float" not in remark: continue
             min_lim = float(adv.get("minSingleTransAmount", 0))
             max_lim = float(adv.get("maxSingleTransAmount", 0))
             if not (min_lim <= montant <= max_lim): continue
@@ -66,24 +65,26 @@ def main():
     for p in ponts:
         sens = p["sens"]; capital = float(p["capital"])
         vendeur = p["vendeur"]; acheteur = p["acheteur"]
+        is_flot_pont = p.get("is_flot", True)
+        float_txt = "FLOAT" if is_flot_pont else "MoMo normal"
         if sens == "DUBAI->DOUALA":
             v_ok = nick_existe("AED", "BUY", "aani", capital, vendeur)
-            a_ok = nick_existe("XAF", "SELL", "momo", float(p["montant_acheteur"]), acheteur, require_flot=True)
+            a_ok = nick_existe("XAF", "SELL", "momo", float(p["montant_acheteur"]), acheteur, require_flot=is_flot_pont)
             if v_ok and a_ok:
                 nouveaux.append(p); continue
             if not v_ok and not a_ok:
                 send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} et {acheteur} ont fermé. J'attends un nouveau pont.")
                 continue
             if not a_ok:
-                prix, new_buyer = get_price("XAF", "SELL", "momo", float(p["montant_acheteur"]), require_flot=True)
+                prix, new_buyer = get_price("XAF", "SELL", "momo", float(p["montant_acheteur"]), require_flot=is_flot_pont)
                 if not prix:
-                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (Aani).\n⏳ Pas de remplaçant MoMo FLOT pour l'instant.")
+                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là (Aani).\n⏳ Pas de remplaçant MoMo {float_txt} pour l'instant.")
                     nouveaux.append(p); continue
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - MoMo FLOT uniquement :</b>\nAchète toujours chez {vendeur} (Aani)\nVends chez {new_buyer} à {prix} XAF (MoMo FLOT)")
+                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé, laisse-le.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé - MoMo {float_txt} uniquement :</b>\nAchète toujours chez {vendeur} (Aani)\nVends chez {new_buyer} à {prix} XAF (MoMo {float_txt})")
                 p["acheteur"] = new_buyer
                 nouveaux.append(p); continue
             if not v_ok:
-                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (MoMo FLOT).\n⏳ J'attends un nouveau vendeur Aani.")
+                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (MoMo {float_txt}).\n⏳ J'attends un nouveau vendeur Aani.")
                 continue
         else:
             v_ok = nick_existe("XAF", "BUY", "momo", float(p["montant_vendeur"]), vendeur)

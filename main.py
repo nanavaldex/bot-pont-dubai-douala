@@ -22,17 +22,34 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
         data = r.json().get("data", [])
         for item in data:
             adv = item["adv"]
-            methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
-            if not any(keyword in m for m in methods):
+
+            # --- FILTRE VERT / ROUGE UNIQUEMENT, PAS DE GRIS "Limité" ---
+            # 1. Si Binance dit que ce n'est pas tradable, on saute
+            if adv.get("isTradable") == False:
+                continue
+            # 2. Si le vendeur demande du BTC en position, on saute -> c'était le cas de Gin_ng qui demandait 1 BTC
+            try:
+                btc_limit = float(adv.get("buyerBtcPositionLimit", 0) or 0)
+            except:
+                btc_limit = 0
+            if btc_limit > 0:
+                continue
+            # 3. Si il demande un KYC trop haut ou trop de jours d'ancienneté, on saute aussi
+            try:
+                kyc_limit = int(adv.get("buyerKycLimit", 0) or 0)
+            except:
+                kyc_limit = 0
+            if kyc_limit > 1:  # 1 = vérification de base, au-dessus c'est trop
+                continue
+            try:
+                reg_days = int(adv.get("buyerRegDaysLimit", 0) or 0)
+            except:
+                reg_days = 0
+            if reg_days > 30:  # Si il demande un compte de plus de 30 jours, on saute
                 continue
 
-            # --- FILTRE ANTI-LIMITE : On vire ceux qui demandent du BTC ---
-            filtre = adv.get("counterpartyFilter") or adv.get("counterPartyFilter") or {}
-            min_btc = float(filtre.get("minBtcPosition", 0) or 0)
-            min_orders = int(filtre.get("minOrderCount", 0) or 0)
-            if min_btc > 0:
-                continue
-            if min_orders > 5:
+            methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
+            if not any(keyword in m for m in methods):
                 continue
 
             if require_flot:

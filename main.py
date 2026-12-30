@@ -9,22 +9,23 @@ MIN_GAIN_AED = 10.0
 
 def get_p2p_price(fiat, trade_type, pay_types):
     url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
-    payload = {
-        "asset": "USDT",
-        "fiat": fiat,
-        "tradeType": trade_type,
-        "page": 1, "rows": 5,
-        "payTypes": pay_types,
-        "publisherType": None
-    }
-    r = requests.post(url, json=payload, timeout=20)
-    data = r.json().get("data", [])
-    if not data:
-        return None, None
-    item = data[0]
-    adv = item["adv"]
-    nick = item.get("advertiser", {}).get("nickName", "?")
-    return float(adv["price"]), nick
+    for tries in [pay_types, []]:
+        payload = {
+            "asset": "USDT",
+            "fiat": fiat,
+            "tradeType": trade_type,
+            "page": 1, "rows": 5,
+            "payTypes": tries,
+            "publisherType": None
+        }
+        r = requests.post(url, json=payload, timeout=20)
+        data = r.json().get("data", [])
+        if data:
+            item = data[0]
+            adv = item["adv"]
+            nick = item.get("advertiser", {}).get("nickName", "?")
+            return float(adv["price"]), nick
+    return None, None
 
 def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"

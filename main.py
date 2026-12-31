@@ -68,6 +68,22 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
             return price, nick, min_lim, max_lim
     return None, None, None, None
 
+def best_price_simple(fiat, trade_type, keyword):
+    # Sans filtre de montant, sans FLOAT, juste le meilleur prix du marché
+    url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
+    payload = {"asset": "USDT", "fiat": fiat, "tradeType": trade_type, "page": 1, "rows": 20, "payTypes": [], "publisherType": None}
+    r = requests.post(url, json=payload, timeout=20)
+    for item in r.json().get("data", []):
+        adv = item["adv"]
+        nick = item.get("advertiser", {}).get("nickName", "?")
+        if nick.lower().strip() in BLACKLIST: continue
+        if adv.get("isTradable") == False: continue
+        if fiat == "XAF" and keyword == "momo" and is_mauvais_pays_xaf(adv): continue
+        methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
+        if not has_method(methods, keyword): continue
+        return float(adv["price"]), nick
+    return None, None
+
 def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     requests.post(url, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"})
@@ -81,6 +97,14 @@ def sauver_pont(sens, capital, vendeur, acheteur, montant_vendeur, montant_achet
     with open("ponts.json", "w") as f: json.dump(ponts, f)
 
 def main():
+    # 1. MEILLEUR PRIX DU MARCHE - toujours envoyé, même si pas de pont rentable
+    best_buy_aed, nick_buy_aed = best_price_simple("AED", "BUY", "aani")
+    best_sell_aed, nick_sell_aed = best_price_simple("AED", "SELL", "aani")
+    best_buy_xaf, nick_buy_xaf = best_price_simple("XAF", "BUY", "momo")
+    best_sell_xaf, nick_sell_xaf = best_price_simple("XAF", "SELL", "momo")
+    send(f"📊 <b>MEILLEUR PRIX DU MARCHÉ</b>\n\n🛒 Achat USDT avec AED (Aani) : <b>{best_buy_aed} AED</b> chez {nick_buy_aed}\n💰 Vente USDT contre AED (Aani) : <b>{best_sell_aed} AED</b> chez {nick_sell_aed}\n\n🛒 Achat USDT avec XAF (MoMo Cameroun) : <b>{best_buy_xaf} XAF</b> chez {nick_buy_xaf}\n💰 Vente USDT contre XAF (MoMo Cameroun) : <b>{best_sell_xaf} XAF</b> chez {nick_sell_xaf}")
+
+    # 2. PONTS RENTABLES - comme avant
     deja = set()
     for CAPITAL_AED in MONTANTS:
         MIN_GAIN = 5.0 if CAPITAL_AED <= 300 else 10.0

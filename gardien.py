@@ -110,6 +110,7 @@ def main():
         with open("meilleurs.json") as f: meilleurs = json.load(f)
     except: meilleurs = []
     nouveaux_meilleurs = []
+    deja_meilleurs = set()
     for m in meilleurs:
         nick = m["nick"]; fiat = m["fiat"]; tt = m["trade_type"]; kw = m["keyword"]
         ancien_prix = float(m["prix"])
@@ -118,10 +119,11 @@ def main():
         if ok:
             if deja:
                 send(f"✅ <b>GARDIEN - MEILLEUR PRIX RÉTABLI</b>\n\n✅ {nick} a réouvert ({fiat} {tt} {kw}) à {prix_now}.")
-            if abs(prix_now - ancien_prix) > 0.001 and fiat == "AED":
+            bouge = (abs(prix_now - ancien_prix) > 0.01 and fiat == "AED") or (abs(prix_now - ancien_prix) > 1.0 and fiat == "XAF")
+            cle = f"{nick}-{fiat}-{tt}"
+            if bouge and cle not in deja_meilleurs:
                 send(f"⚠️ <b>GARDIEN - MEILLEUR PRIX A BOUGÉ</b>\n\n{nick} ({fiat} {tt} {kw}) : {ancien_prix} -> {prix_now}")
-            if abs(prix_now - ancien_prix) > 0.01 and fiat == "XAF":
-                send(f"⚠️ <b>GARDIEN - MEILLEUR PRIX A BOUGÉ</b>\n\n{nick} ({fiat} {tt} {kw}) : {ancien_prix} -> {prix_now}")
+                deja_meilleurs.add(cle)
             m["prix"] = prix_now
             m["alerte_envoyee"] = False
             nouveaux_meilleurs.append(m)
@@ -136,6 +138,7 @@ def main():
     except:
         print("pas de ponts.json"); return
     nouveaux = []
+    deja_prix_bouge = set()
     for p in ponts:
         sens = p["sens"]; capital = float(p["capital"])
         vendeur = p["vendeur"]; acheteur = p["acheteur"]
@@ -149,9 +152,12 @@ def main():
                 if deja_alerte:
                     send(f"✅ <b>GARDIEN - {capital:.0f} AED - PONT RÉTABLI</b>\n\n✅ {vendeur} a réouvert (Aani).\n✅ {acheteur} est encore là (MoMo {float_txt}).\n\nLe pont est à nouveau bon, tu peux y retourner.")
                 ancien_pv = p.get("prix_vendeur"); ancien_pa = p.get("prix_acheteur")
-                if (ancien_pv and abs(prix_v_now - float(ancien_pv)) > 0.001) or (ancien_pa and abs(prix_a_now - float(ancien_pa)) > 0.01):
+                a_bouge = (ancien_pv and abs(prix_v_now - float(ancien_pv)) > 0.01) or (ancien_pa and abs(prix_a_now - float(ancien_pa)) > 1.0)
+                cle_paire = f"{vendeur}-{acheteur}"
+                if a_bouge and cle_paire not in deja_prix_bouge:
                     xaf_now, brut_now, ret_now, trans_now = gains_dubai_douala(capital, prix_v_now, prix_a_now)
-                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n🛒 {vendeur} (Aani) : {ancien_pv} -> {prix_v_now} AED\n💰 {acheteur} (MoMo {float_txt}) : {ancien_pa} -> {prix_a_now} XAF\n\nTu reçois maintenant : {xaf_now:,.0f} XAF\n✅ Nouveau gain : <b>+{brut_now:.2f} AED</b> / retrait +{ret_now:.2f} / transfert +{trans_now:.2f}\n\nVérifie avant d'acheter !")
+                    send(f"⚠️ <b>GARDIEN - PRIX A BOUGÉ - {vendeur} / {acheteur}</b>\n\n🛒 {vendeur} (Aani) : {ancien_pv} -> {prix_v_now} AED\n💰 {acheteur} (MoMo {float_txt}) : {ancien_pa} -> {prix_a_now} XAF\n\nExemple pour {capital:.0f} AED, tu reçois maintenant : {xaf_now:,.0f} XAF\n✅ Nouveau gain : <b>+{brut_now:.2f} AED</b> / retrait +{ret_now:.2f} / transfert +{trans_now:.2f}\n\nVérifie avant d'acheter !")
+                    deja_prix_bouge.add(cle_paire)
                 p["prix_vendeur"] = prix_v_now; p["prix_acheteur"] = prix_a_now; p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok and not a_ok:
@@ -178,9 +184,12 @@ def main():
                 if deja_alerte:
                     send(f"✅ <b>GARDIEN - {capital:.0f} AED - PONT RÉTABLI</b>\n\n✅ {vendeur} a réouvert (MoMo).\n✅ {acheteur} est encore là (Aani).")
                 ancien_pv = p.get("prix_vendeur"); ancien_pa = p.get("prix_acheteur")
-                if (ancien_pv and abs(prix_v_now - float(ancien_pv)) > 0.01) or (ancien_pa and abs(prix_a_now - float(ancien_pa)) > 0.001):
+                a_bouge = (ancien_pv and abs(prix_v_now - float(ancien_pv)) > 1.0) or (ancien_pa and abs(prix_a_now - float(ancien_pa)) > 0.01)
+                cle_paire = f"{vendeur}-{acheteur}"
+                if a_bouge and cle_paire not in deja_prix_bouge:
                     aed_now, gain_now = gain_douala_dubai(capital, prix_v_now, prix_a_now)
-                    send(f"⚠️ <b>GARDIEN - {capital:.0f} AED - PRIX A BOUGÉ</b>\n\n🛒 {vendeur} (MoMo) : {ancien_pv} -> {prix_v_now} XAF\n💰 {acheteur} (Aani) : {ancien_pa} -> {prix_a_now} AED\n\nTu reçois maintenant : {aed_now:.2f} AED\n✅ Nouveau gain net : <b>+{gain_now:.2f} AED</b>\n\nVérifie avant d'acheter !")
+                    send(f"⚠️ <b>GARDIEN - PRIX A BOUGÉ - {vendeur} / {acheteur}</b>\n\n🛒 {vendeur} (MoMo) : {ancien_pv} -> {prix_v_now} XAF\n💰 {acheteur} (Aani) : {ancien_pa} -> {prix_a_now} AED\n\nExemple pour {capital:.0f} AED, tu reçois maintenant : {aed_now:.2f} AED\n✅ Nouveau gain net : <b>+{gain_now:.2f} AED</b>\n\nVérifie avant d'acheter !")
+                    deja_prix_bouge.add(cle_paire)
                 p["prix_vendeur"] = prix_v_now; p["prix_acheteur"] = prix_a_now; p["alerte_envoyee"] = False
                 nouveaux.append(p); continue
             if not v_ok and not a_ok:

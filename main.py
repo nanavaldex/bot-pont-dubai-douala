@@ -68,21 +68,42 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
             return price, nick, min_lim, max_lim
     return None, None, None, None
 
-def best_price_simple(fiat, trade_type, keyword):
-    # Sans filtre de montant, sans FLOAT, juste le meilleur prix du marché
+def top3_marche(fiat, trade_type, keyword):
+    # DES DEUX COTES : AED + XAF, ACHAT + VENTE, 5 pages = 100 annonces
     url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
-    payload = {"asset": "USDT", "fiat": fiat, "tradeType": trade_type, "page": 1, "rows": 20, "payTypes": [], "publisherType": None}
-    r = requests.post(url, json=payload, timeout=20)
-    for item in r.json().get("data", []):
-        adv = item["adv"]
-        nick = item.get("advertiser", {}).get("nickName", "?")
-        if nick.lower().strip() in BLACKLIST: continue
-        if adv.get("isTradable") == False: continue
-        if fiat == "XAF" and keyword == "momo" and is_mauvais_pays_xaf(adv): continue
-        methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
-        if not has_method(methods, keyword): continue
-        return float(adv["price"]), nick
-    return None, None
+    liste = []
+    for page in [1, 2, 3, 4, 5]:
+        payload = {"asset": "USDT", "fiat": fiat, "tradeType": trade_type, "page": page, "rows": 20, "payTypes": [], "publisherType": None}
+        try:
+            r = requests.post(url, json=payload, timeout=20)
+            data = r.json().get("data", [])
+        except:
+            continue
+        for item in data:
+            adv = item["adv"]
+            nick = item.get("advertiser", {}).get("nickName", "?")
+            if nick.lower().strip() in BLACKLIST: continue
+            if adv.get("isTradable") == False: continue
+            if fiat == "XAF" and keyword == "momo" and is_mauvais_pays_xaf(adv): continue
+            methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
+            if not has_method(methods, keyword): continue
+            price = float(adv["price"])
+            min_lim = float(adv.get("minSingleTransAmount", 0))
+            max_lim = max_reel(adv, price)
+            liste.append((price, nick, min_lim, max_lim))
+    if trade_type == "BUY":
+        liste = sorted(liste, key=lambda x: x[0])
+    else:
+        liste = sorted(liste, key=lambda x: x[0], reverse=True)
+    return liste[:3]
+
+def format_top3(liste, devise):
+    if not liste:
+        return "Aucun vendeur trouvé"
+    lignes = []
+    for i, (p, nick, mn, mx) in enumerate(liste, 1):
+        lignes.append(f"{i}. <b>{p} {devise}</b> chez {nick} | {mn:.0f}-{mx:.0f}")
+    return "\n".join(lignes)
 
 def send(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
@@ -97,14 +118,13 @@ def sauver_pont(sens, capital, vendeur, acheteur, montant_vendeur, montant_achet
     with open("ponts.json", "w") as f: json.dump(ponts, f)
 
 def main():
-    # 1. MEILLEUR PRIX DU MARCHE - toujours envoyé, même si pas de pont rentable
-    best_buy_aed, nick_buy_aed = best_price_simple("AED", "BUY", "aani")
-    best_sell_aed, nick_sell_aed = best_price_simple("AED", "SELL", "aani")
-    best_buy_xaf, nick_buy_xaf = best_price_simple("XAF", "BUY", "momo")
-    best_sell_xaf, nick_sell_xaf = best_price_simple("XAF", "SELL", "momo")
-    send(f"📊 <b>MEILLEUR PRIX DU MARCHÉ</b>\n\n🛒 Achat USDT avec AED (Aani) : <b>{best_buy_aed} AED</b> chez {nick_buy_aed}\n💰 Vente USDT contre AED (Aani) : <b>{best_sell_aed} AED</b> chez {nick_sell_aed}\n\n🛒 Achat USDT avec XAF (MoMo Cameroun) : <b>{best_buy_xaf} XAF</b> chez {nick_buy_xaf}\n💰 Vente USDT contre XAF (MoMo Cameroun) : <b>{best_sell_xaf} XAF</b> chez {nick_sell_xaf}")
+    # MEILLEUR PRIX - DES DEUX COTES - TOP 3
+    b_buy_aed = top3_marche("AED", "BUY", "aani")
+    b_sell_aed = top3_marche("AED", "SELL", "aani")
+    b_buy_xaf = top3_marche("XAF", "BUY", "momo")
+    b_sell_xaf = top3_marche("XAF", "SELL", "momo")
+    send(f"📊 <b>MEILLEUR PRIX DU MARCHÉ - TOP 3 - DES DEUX CÔTÉS</b>\n\n🛒 <b>Achat USDT avec AED (Aani) :</b>\n{format_top3(b_buy_aed, 'AED')}\n\n💰 <b>Vente USDT contre AED (Aani) :</b>\n{format_top3(b_sell_aed, 'AED')}\n\n🛒 <b>Achat USDT avec XAF (MoMo Cameroun) :</b>\n{format_top3(b_buy_xaf, 'XAF')}\n\n💰 <b>Vente USDT contre XAF (MoMo Cameroun) :</b>\n{format_top3(b_sell_xaf, 'XAF')}")
 
-    # 2. PONTS RENTABLES - comme avant
     deja = set()
     for CAPITAL_AED in MONTANTS:
         MIN_GAIN = 5.0 if CAPITAL_AED <= 300 else 10.0

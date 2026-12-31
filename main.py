@@ -69,7 +69,6 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
     return None, None, None, None
 
 def top3_marche(fiat, trade_type, keyword):
-    # DES DEUX COTES : AED + XAF, ACHAT + VENTE, 5 pages = 100 annonces
     url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
     liste = []
     for page in [1, 2, 3, 4, 5]:
@@ -118,13 +117,21 @@ def sauver_pont(sens, capital, vendeur, acheteur, montant_vendeur, montant_achet
     with open("ponts.json", "w") as f: json.dump(ponts, f)
 
 def main():
-    # MEILLEUR PRIX - DES DEUX COTES - TOP 3
     b_buy_aed = top3_marche("AED", "BUY", "aani")
     b_sell_aed = top3_marche("AED", "SELL", "aani")
     b_buy_xaf = top3_marche("XAF", "BUY", "momo")
     b_sell_xaf = top3_marche("XAF", "SELL", "momo")
+    meilleurs = []
+    for p, nick, mn, mx in b_buy_aed:
+        meilleurs.append({"fiat": "AED", "trade_type": "BUY", "keyword": "aani", "nick": nick, "prix": p, "min": mn, "max": mx})
+    for p, nick, mn, mx in b_sell_aed:
+        meilleurs.append({"fiat": "AED", "trade_type": "SELL", "keyword": "aani", "nick": nick, "prix": p, "min": mn, "max": mx})
+    for p, nick, mn, mx in b_buy_xaf:
+        meilleurs.append({"fiat": "XAF", "trade_type": "BUY", "keyword": "momo", "nick": nick, "prix": p, "min": mn, "max": mx})
+    for p, nick, mn, mx in b_sell_xaf:
+        meilleurs.append({"fiat": "XAF", "trade_type": "SELL", "keyword": "momo", "nick": nick, "prix": p, "min": mn, "max": mx})
+    with open("meilleurs.json", "w") as f: json.dump(meilleurs, f)
     send(f"📊 <b>MEILLEUR PRIX DU MARCHÉ - TOP 3 - DES DEUX CÔTÉS</b>\n\n🛒 <b>Achat USDT avec AED (Aani) :</b>\n{format_top3(b_buy_aed, 'AED')}\n\n💰 <b>Vente USDT contre AED (Aani) :</b>\n{format_top3(b_sell_aed, 'AED')}\n\n🛒 <b>Achat USDT avec XAF (MoMo Cameroun) :</b>\n{format_top3(b_buy_xaf, 'XAF')}\n\n💰 <b>Vente USDT contre XAF (MoMo Cameroun) :</b>\n{format_top3(b_sell_xaf, 'XAF')}")
-
     deja = set()
     for CAPITAL_AED in MONTANTS:
         MIN_GAIN = 5.0 if CAPITAL_AED <= 300 else 10.0
@@ -144,7 +151,7 @@ def main():
                 gain_retrait = ((xaf_recu - frais_ret) / CROSS_XAF_PER_AED) - CAPITAL_AED
                 gain_transfert = ((xaf_recu - frais_trans) / CROSS_XAF_PER_AED) - CAPITAL_AED
                 gain = gain_brut
-                key = f"1-{seller1}"
+                key = f"1-{seller1}-{CAPITAL_AED}-{buyer1}"
                 if gain >= MIN_GAIN and key not in deja:
                     flot_txt = "✅ FLOAT MTN" if is_flot else "📱 MoMo normal"
                     send(f"🌉 <b>PONT DUBAI -&gt; DOUALA - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_aed} AED</b> chez {seller1}\n💳 Aani | Limit: {min1:.0f}-{max1:.0f}\n\n💰 Revends a <b>{sell_xaf} XAF</b> chez {buyer1}\n{flot_txt} | Limit: {min2:.0f}-{max2:.0f}\n\nAvec {CAPITAL_AED:.0f} AED - 2 AED frais -> <b>{usdt:.2f} USDT</b> -> {xaf_recu:,.0f} XAF\n💸 Frais retrait MoMo: {frais_ret:,.0f} XAF\n💸 Frais transfert MoMo: {frais_trans:,.0f} XAF\n✅ Gain si tu ne transfères pas: <b>+{gain_brut:.2f} AED</b>\n✅ Gain net si tu retires: <b>+{gain_retrait:.2f} AED</b>\n✅ Gain net si tu transfères à X: <b>+{gain_transfert:.2f} AED</b>")
@@ -159,7 +166,7 @@ def main():
             if sell_aed:
                 aed_recu = usdt2 * sell_aed
                 gain2 = aed_recu - CAPITAL_AED - FRAIS_AANI
-                key2 = f"2-{seller2}"
+                key2 = f"2-{seller2}-{CAPITAL_AED}-{buyer2}"
                 if gain2 >= MIN_GAIN and key2 not in deja:
                     send(f"🌉 <b>PONT DOUALA -&gt; DUBAI - {CAPITAL_AED:.0f} AED</b>\n\n🛒 Achete a <b>{buy_xaf} XAF</b> chez {seller2}\n📱 MoMo | Limit: {min3:.0f}-{max3:.0f} XAF\n\n💰 Revends a <b>{sell_aed} AED</b> chez {buyer2}\n💳 Aani | Limit: {min4:.0f}-{max4:.0f} AED\n\nAvec {CAPITAL_XAF:,.0f} XAF - {frais_trans_achat:,.0f} XAF frais transfert MoMo -> <b>{usdt2:.2f} USDT</b> -> {aed_recu:.2f} AED\n✅ Gain net : <b>+{gain2:.2f} AED</b>")
                     sauver_pont("DOUALA->DUBAI", CAPITAL_AED, seller2, buyer2, CAPITAL_XAF, usdt2 * 3.7, buy_xaf, sell_aed, True)

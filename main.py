@@ -7,6 +7,9 @@ CROSS_XAF_PER_AED = 158.0
 MONTANTS = [100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0, 1000.0]
 FRAIS_AANI = 2.0
 
+BLACKLIST = {"gin_ng", "coach-odilon-univers"}
+AUTRES_PAYS_XAF = ["gabon", "libreville", "congo", "brazzaville", "tchad", "n'djamena", "guinee", "equatoriale", "centrafrique", "centrafricaine", "rca", "malabo", "242", "241", "236", "240"]
+
 def frais_transfert_momo(xaf):
     return 0.002 * xaf + 4
 
@@ -23,6 +26,22 @@ def has_method(methods, keyword):
         return any(m == "aani" for m in methods)
     return any(keyword in m for m in methods)
 
+def is_mauvais_pays_xaf(adv):
+    txt = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
+    return any(p in txt for p in AUTRES_PAYS_XAF)
+
+def max_reel(adv, price):
+    # Vraie limite = le plus petit entre limite Binance et stock restant
+    try: m = float(adv.get("maxSingleTransAmount", 0))
+    except: m = 0
+    try: dyn = float(adv.get("dynamicMaxSingleTransAmount", 0) or 0)
+    except: dyn = 0
+    try: stock_usdt = float(adv.get("tradableQuantity", 0) or 0)
+    except: stock_usdt = 0
+    stock_fiat = stock_usdt * price if stock_usdt > 0 else 999999999
+    vals = [v for v in [m, dyn, stock_fiat] if v and v > 0]
+    return min(vals) if vals else m
+
 def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False):
     url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
     for page in [1, 2, 3]:
@@ -32,20 +51,23 @@ def get_price(fiat, trade_type, keyword, montant_a_verifier, require_flot=False)
         for item in data:
             adv = item["adv"]
             nick = item.get("advertiser", {}).get("nickName", "?")
+            if nick.lower().strip() in BLACKLIST: continue
             if float(adv.get("buyerBtcPositionLimit", 0) or 0) > 0: continue
             if int(float(adv.get("buyerKycLimit", 0) or 0)) > 1: continue
             if int(float(adv.get("buyerRegDaysLimit", 0) or 0)) > 30: continue
             if adv.get("isTradable") == False: continue
-            if nick.lower().strip() == "gin_ng": continue
+            # Filtre pays XAF : pas de Gabon / Congo / Tchad etc pour MoMo
+            if fiat == "XAF" and keyword == "momo" and is_mauvais_pays_xaf(adv): continue
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
             if not has_method(methods, keyword): continue
             if require_flot:
                 remark = ((adv.get("advRemark") or "") + " " + (adv.get("remark") or "")).lower()
                 if "float" not in remark: continue
+            price = float(adv["price"])
             min_lim = float(adv.get("minSingleTransAmount", 0))
-            max_lim = float(adv.get("maxSingleTransAmount", 0))
+            max_lim = max_reel(adv, price)
             if not (min_lim <= montant_a_verifier <= max_lim): continue
-            return float(adv["price"]), nick, min_lim, max_lim
+            return price, nick, min_lim, max_lim
     return None, None, None, None
 
 def send(msg):

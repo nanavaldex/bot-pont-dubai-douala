@@ -37,7 +37,7 @@ def get_price(fiat, trade_type, keyword, montant, require_flot=False):
             if int(float(adv.get("buyerKycLimit", 0) or 0)) > 1: continue
             if int(float(adv.get("buyerRegDaysLimit", 0) or 0)) > 30: continue
             if adv.get("isTradable") == False: continue
-            if nick.lower().strip() == "gin_ng": continue
+            if nick.lower().strip() in {"gin_ng", "congo_capital"}: continue
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
             if not has_method(methods, keyword): continue
             if require_flot:
@@ -77,7 +77,7 @@ def nick_info_pont(fiat, trade_type, keyword, montant, nick_cherche, require_flo
             if int(float(adv.get("buyerKycLimit", 0) or 0)) > 1: continue
             if int(float(adv.get("buyerRegDaysLimit", 0) or 0)) > 30: continue
             if adv.get("isTradable") == False: continue
-            if nick.lower().strip() == "gin_ng": continue
+            if nick.lower().strip() in {"gin_ng", "congo_capital"}: continue
             methods = [m.get("identifier","").lower() for m in adv.get("tradeMethods", [])]
             if not has_method(methods, keyword): continue
             if require_flot:

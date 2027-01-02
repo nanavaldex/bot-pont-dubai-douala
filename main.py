@@ -12,6 +12,8 @@ BLACKLIST = {
     "coach-odilon-univers",
     "congo_capital"
 }
+AUTRES_PAYS_XAF = ["gabon", "libreville", "congo", "brazzaville", "tchad", "n'djamena", "guinee", "equatoriale", "centrafrique", "centrafricaine", "rca", "malabo", "242", "241", "236", "240"]
+
 def frais_transfert_momo(xaf):
     return 0.002 * xaf + 4
 
@@ -26,6 +28,13 @@ def frais_retrait_momo(xaf):
 def has_method(methods, keyword):
     if keyword == "aani":
         return any(m == "aani" for m in methods)
+    if keyword == "momo":
+        noms_mtn = ["momo", "mtn", "mobilemoney", "mobile money"]
+        for m in methods:
+            for n in noms_mtn:
+                if n in m:
+                    return True
+        return False
     return any(keyword in m for m in methods)
 
 def is_mauvais_pays_xaf(adv):

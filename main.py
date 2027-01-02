@@ -7,9 +7,11 @@ CROSS_XAF_PER_AED = 158.0
 MONTANTS = [100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0, 1000.0]
 FRAIS_AANI = 2.0
 
-BLACKLIST = {"gin_ng", "coach-odilon-univers, "congo_capital"}
-AUTRES_PAYS_XAF = ["gabon", "libreville", "congo", "brazzaville", "tchad", "n'djamena", "guinee", "equatoriale", "centrafrique", "centrafricaine", "rca", "malabo", "242", "241", "236", "240"]
-
+BLACKLIST = {
+    "gin_ng",
+    "coach-odilon-univers",
+    "congo_capital"
+}
 def frais_transfert_momo(xaf):
     return 0.002 * xaf + 4
 

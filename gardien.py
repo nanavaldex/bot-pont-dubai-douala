@@ -23,6 +23,13 @@ def frais_retrait_momo(xaf):
 def has_method(methods, keyword):
     if keyword == "aani":
         return any(m == "aani" for m in methods)
+    if keyword == "momo":
+        noms_mtn = ["momo", "mtn", "mobilemoney", "mobile money"]
+        for m in methods:
+            for n in noms_mtn:
+                if n in m:
+                    return True
+        return False
     return any(keyword in m for m in methods)
 
 def get_price(fiat, trade_type, keyword, montant, require_flot=False):
@@ -174,9 +181,15 @@ def main():
                 send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\nVends chez {new_buyer} à {prix} XAF\n✅ Nouveau gain : <b>+{brut_new:.2f} AED</b> / retrait +{ret_new:.2f} / transfert +{trans_new:.2f}")
                 p["acheteur"] = new_buyer; p["prix_acheteur"] = prix; p["alerte_envoyee"] = False; nouveaux.append(p); continue
             if not v_ok:
-                if not deja_alerte:
-                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (MoMo {float_txt}).")
-                p["alerte_envoyee"] = True; nouveaux.append(p); continue
+                # FIX: Dubai ferme -> on cherche un autre vendeur Dubai direct, comme pour Cameroun
+                prix_v_new, new_seller = get_price("AED", "BUY", "aani", capital)
+                if not prix_v_new:
+                    if not deja_alerte:
+                        send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (MoMo {float_txt}).\n⏳ Pas de remplaçant Aani pour l'instant.")
+                    p["alerte_envoyee"] = True; nouveaux.append(p); continue
+                xaf_new2, brut_new2, ret_new2, trans_new2 = gains_dubai_douala(capital, prix_v_new, float(p.get("prix_acheteur") or prix_a_now or 640))
+                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\nAchète chez {new_seller} à {prix_v_new} AED\n✅ Nouveau gain : <b>+{brut_new2:.2f} AED</b> / retrait +{ret_new2:.2f} / transfert +{trans_new2:.2f}")
+                p["vendeur"] = new_seller; p["prix_vendeur"] = prix_v_new; p["alerte_envoyee"] = False; nouveaux.append(p); continue
         else:
             v_ok, prix_v_now = nick_info_pont("XAF", "BUY", "momo", float(p["montant_vendeur"]), vendeur)
             a_ok, prix_a_now = nick_info_pont("AED", "SELL", "aani", float(p["montant_acheteur"]), acheteur)
@@ -206,9 +219,15 @@ def main():
                 send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {acheteur} a fermé.\n✅ {vendeur} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\nVends chez {new_buyer} à {prix} AED\n✅ Nouveau gain net : <b>+{gain_new:.2f} AED</b>")
                 p["acheteur"] = new_buyer; p["prix_acheteur"] = prix; p["alerte_envoyee"] = False; nouveaux.append(p); continue
             if not v_ok:
-                if not deja_alerte:
-                    send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (Aani).")
-                p["alerte_envoyee"] = True; nouveaux.append(p); continue
+                # FIX: Cameroun ferme -> on cherche un autre vendeur Cameroun direct, comme pour Dubai
+                prix_v_new2, new_seller2 = get_price("XAF", "BUY", "momo", float(p["montant_vendeur"]))
+                if not prix_v_new2:
+                    if not deja_alerte:
+                        send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là (Aani).\n⏳ Pas de remplaçant MoMo pour l'instant.")
+                    p["alerte_envoyee"] = True; nouveaux.append(p); continue
+                _, gain_new2 = gain_douala_dubai(capital, prix_v_new2, float(p.get("prix_acheteur") or prix_a_now or 3.7))
+                send(f"🚨 <b>GARDIEN - {capital:.0f} AED</b>\n❌ {vendeur} a fermé.\n✅ {acheteur} est encore là.\n\n🔄 <b>Nouveau pont réparé :</b>\nAchète chez {new_seller2} à {prix_v_new2} XAF\n✅ Nouveau gain net : <b>+{gain_new2:.2f} AED</b>")
+                p["vendeur"] = new_seller2; p["prix_vendeur"] = prix_v_new2; p["alerte_envoyee"] = False; nouveaux.append(p); continue
     with open("ponts.json", "w") as f: json.dump(nouveaux, f)
     print("GARDIEN FINI")
 
